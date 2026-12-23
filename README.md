@@ -18,10 +18,10 @@ If you work with concept art, game props, or AI-generated character sheets, you 
 
 `split2view` turns one turnaround sheet into four numbered PNG files automatically—no manual cropping in Photoshop or GIMP required.
 
-### 1. Input: One 4-View Sheet (`example/target.jpeg`)
+### 1. Input: One 4-View Sheet (`example/target-equal.jpeg`)
 
 <p align="center">
-  <img src="example/target.jpeg" alt="4-view orthographic turnaround sheet of a steel shooting target showing front, left, back, and right views" width="100%" />
+  <img src="example/target-equal.jpeg" alt="4-view orthographic turnaround sheet of a steel shooting target showing front, left, back, and right views" width="100%" />
 </p>
 
 ### 2. Output: Four Clean PNG Views (`views/`)
@@ -87,16 +87,18 @@ split2view -in turnaround.jpg
 You'll see:
 
 ```text
-Saved 4 equal-width views to views/
+Saved 4 equal-width views to views/turnaround/
 ```
 
-Open the `views/` folder and you'll find your four split images:
-- `views/1_front.png`
-- `views/2_left.png`
-- `views/3_back.png`
-- `views/4_right.png`
+Open the `views/turnaround/` folder and you'll find your four split images:
+- `views/turnaround/turnaround_1_front.png`
+- `views/turnaround/turnaround_2_left.png`
+- `views/turnaround/turnaround_3_back.png`
+- `views/turnaround/turnaround_4_right.png`
 
-> **Want to test it on the sample image?** Clone the repo and run `split2view -in example/target.jpeg`.
+Each input image gets its own subfolder and filename prefix (for example `target-equal.jpeg` writes to `views/target-equal/target-equal_1_front.png` ...), so running `split2view` on a new image never overwrites your previous outputs.
+
+> **Want to test it on the sample image?** Clone the repo and run `split2view -in example/target-equal.jpeg` (saves to `views/target-equal/`).
 > **Need a quick reminder of the options?** Run `split2view` with no arguments at any time to print the built-in help menu.
 
 ---
@@ -121,17 +123,17 @@ Auto-detect samples the background color from the four corners, locates each of 
 
 **Auto-detect with square canvases (great for 3D tools):**
 ```bash
-split2view -in example/target.jpeg -equal=false
+split2view -in example/target-equal.jpeg -equal=false
 ```
 
 **Auto-detect with tight rectangular crops (no extra side padding):**
 ```bash
-split2view -in example/target.jpeg -equal=false -square=false
+split2view -in example/target-equal.jpeg -equal=false -square=false
 ```
 
 **Auto-detect with custom padding and color tolerance:**
 ```bash
-split2view -in example/target.jpeg -equal=false -pad 64 -tol 25 -out custom_views
+split2view -in example/target-equal.jpeg -equal=false -pad 64 -tol 25 -out custom_views
 ```
 
 ---
@@ -143,7 +145,7 @@ Options (also called *flags*) go after the command name to customize how your im
 | Option | Default | What it does |
 | :--- | :--- | :--- |
 | `-in` | *(required)* | Path to your input 4-view image (`.jpg`, `.jpeg`, or `.png`). |
-| `-out` | `views` | Folder where the 4 PNGs will be saved (created automatically if it doesn't exist). |
+| `-out` | `views` | Base output folder (files are saved to `<out>/<name>/<name>_1_front.png` ..., created automatically if needed). |
 | `-equal` | `true` | Split into 4 exact equal-width vertical strips. Set `-equal=false` to turn on smart auto-detection. |
 | `-square` | `true` | *(With `-equal=false`)* Place all 4 views onto identical square canvases. Set `-square=false` to keep a tight rectangle. |
 | `-pad` | `48` | *(With `-equal=false`)* Extra background margin in pixels around the largest detected view. |
@@ -160,7 +162,7 @@ Options:
   -in string
     	Path to input 4-view image (PNG or JPEG)
   -out string
-    	Output directory for the 4 cropped PNGs (default "views")
+    	Base output directory (writes to <out>/<name>/<name>_1_front.png ...) (default "views")
   -pad int
     	Padding in pixels around the largest view (used with -equal=false) (default 48)
   -square
@@ -178,7 +180,7 @@ Options:
 - **My output folder doesn't exist yet**
   - No need to create it first—`split2view` creates whatever folder you pass to `-out` automatically.
 - **How do I know which image is which?**
-  - Views are always named left-to-right as `1_front.png`, `2_left.png`, `3_back.png`, and `4_right.png`.
+  - Views are named left-to-right using the input filename as both the subfolder and prefix: `<name>/<name>_1_front.png`, `<name>/<name>_2_left.png`, `<name>/<name>_3_back.png`, and `<name>/<name>_4_right.png`. Running the tool on a second image won't overwrite your earlier splits.
 - **Supported file formats**
   - Reads **JPEG** and **PNG** inputs and always writes lossless **PNG** outputs.
 
@@ -214,7 +216,7 @@ go test -run='^$' -bench=. -benchmem ./...
 │   ├── main.go                   # CLI entry point, equal & auto-detect splitters
 │   └── main_test.go              # Unit tests, golden checks, and benchmarks
 ├── example/
-│   └── target.jpeg               # Sample 4-view orthographic turnaround sheet
+│   └── target-equal.jpeg         # Sample 4-view orthographic turnaround sheet
 ├── views/
 │   ├── 1_front.png               # Sample split output (Front)
 │   ├── 2_left.png                # Sample split output (Left)

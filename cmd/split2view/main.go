@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 )
 
@@ -85,7 +86,7 @@ func (r *rowReader) row(y int) []byte {
 
 func main() {
 	inPath := flag.String("in", "", "Path to input 4-view image (PNG or JPEG)")
-	outDir := flag.String("out", "views", "Output directory for the 4 cropped PNGs")
+	outDir := flag.String("out", "views", "Base output directory (writes to <out>/<name>/<name>_1_front.png ...)")
 	tol := flag.Int("tol", 18, "Background color tolerance (0-255, used with -equal=false)")
 	pad := flag.Int("pad", 48, "Padding in pixels around the largest view (used with -equal=false)")
 	square := flag.Bool("square", true, "Output identical square canvases (used with -equal=false)")
@@ -108,18 +109,18 @@ func main() {
 		fatalf("failed to load image: %v", err)
 	}
 
-	if err := os.MkdirAll(*outDir, 0o755); err != nil {
+	targetDir, names := outputTarget(*outDir, *inPath)
+	if err := os.MkdirAll(targetDir, 0o755); err != nil {
 		fatalf("failed to create output directory: %v", err)
 	}
 
-	names := []string{"1_front.png", "2_left.png", "3_back.png", "4_right.png"}
 	bounds := img.Bounds()
 
 	if *equal {
-		if err := splitEqual(img, bounds, *outDir, names); err != nil {
+		if err := splitEqual(img, bounds, targetDir, names); err != nil {
 			fatalf("equal split failed: %v", err)
 		}
-		fmt.Printf("Saved 4 equal-width views to %s/\n", *outDir)
+		fmt.Printf("Saved 4 equal-width views to %s/\n", targetDir)
 		return
 	}
 
@@ -130,15 +131,36 @@ func main() {
 	}
 
 	minY, maxY := detectVerticalBounds(img, bounds, spans, bg, *tol)
-	canvasW, canvasH, err := saveDetectedViews(img, spans, minY, maxY, bg, *pad, *square, *outDir, names)
+	canvasW, canvasH, err := saveDetectedViews(img, spans, minY, maxY, bg, *pad, *square, targetDir, names)
 	if err != nil {
 		fatalf("%v", err)
 	}
 
 	for i, s := range spans {
-		outPath := filepath.Join(*outDir, names[i])
+		outPath := filepath.Join(targetDir, names[i])
 		fmt.Printf("Saved %-20s (%dx%d, source x=%d..%d)\n", outPath, canvasW, canvasH, s.minX, s.maxX)
 	}
+}
+
+func outputTarget(outDir, inPath string) (string, []string) {
+	stem := inputStem(inPath)
+	targetDir := filepath.Join(outDir, stem)
+	names := []string{
+		stem + "_1_front.png",
+		stem + "_2_left.png",
+		stem + "_3_back.png",
+		stem + "_4_right.png",
+	}
+	return targetDir, names
+}
+
+func inputStem(inPath string) string {
+	base := filepath.Base(inPath)
+	stem := strings.TrimSuffix(base, filepath.Ext(base))
+	if stem == "" || stem == "." || stem == string(filepath.Separator) {
+		return "view"
+	}
+	return stem
 }
 
 func saveDetectedViews(

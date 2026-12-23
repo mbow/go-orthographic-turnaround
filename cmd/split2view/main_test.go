@@ -17,7 +17,7 @@ func repoPath(elems ...string) string {
 
 func loadExampleImage(tb testing.TB) image.Image {
 	tb.Helper()
-	path := repoPath("example", "target.jpeg")
+	path := repoPath("example", "target-equal.jpeg")
 	img, err := loadImage(path)
 	if err != nil {
 		tb.Fatalf("loadImage(%s): %v", path, err)
@@ -249,8 +249,33 @@ func TestUniformImageFallback(t *testing.T) {
 	}
 }
 
+func TestOutputTarget(t *testing.T) {
+	cases := []struct {
+		outDir  string
+		inPath  string
+		wantDir string
+		want0   string
+	}{
+		{"views", "example/target.jpeg", filepath.Join("views", "target"), "target_1_front.png"},
+		{"views", "knight.png", filepath.Join("views", "knight"), "knight_1_front.png"},
+		{"out", "dir/hero.v2.jpg", filepath.Join("out", "hero.v2"), "hero.v2_1_front.png"},
+		{"views", "noext", filepath.Join("views", "noext"), "noext_1_front.png"},
+		{"views", ".png", filepath.Join("views", "view"), "view_1_front.png"},
+	}
+
+	for _, tc := range cases {
+		gotDir, gotNames := outputTarget(tc.outDir, tc.inPath)
+		if gotDir != tc.wantDir {
+			t.Errorf("outputTarget(%q, %q) dir = %q, want %q", tc.outDir, tc.inPath, gotDir, tc.wantDir)
+		}
+		if len(gotNames) != 4 || gotNames[0] != tc.want0 {
+			t.Errorf("outputTarget(%q, %q) names = %v, want first=%q (len 4)", tc.outDir, tc.inPath, gotNames, tc.want0)
+		}
+	}
+}
+
 func BenchmarkLoadImage(b *testing.B) {
-	path := repoPath("example", "target.jpeg")
+	path := repoPath("example", "target-equal.jpeg")
 	b.ReportAllocs()
 	for b.Loop() {
 		if _, err := loadImage(path); err != nil {
@@ -322,7 +347,7 @@ func BenchmarkSave4ViewsSquare(b *testing.B) {
 }
 
 func BenchmarkEndToEndSquare(b *testing.B) {
-	path := repoPath("example", "target.jpeg")
+	path := repoPath("example", "target-equal.jpeg")
 	outDir := b.TempDir()
 	names := []string{"1_front.png", "2_left.png", "3_back.png", "4_right.png"}
 	b.ReportAllocs()
