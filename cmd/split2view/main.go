@@ -8,6 +8,7 @@ import (
 	"image/draw"
 	_ "image/jpeg"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -16,12 +17,23 @@ import (
 	"sync"
 )
 
-const minParallelPixels = 256 * 256
+const (
+	minParallelPixels     = 256 * 256
+	maxUnscaledHeightDiff = 1
+)
 
 type span struct {
 	minX int
 	maxX int
 }
+
+type viewBox struct {
+	minX, maxX int
+	minY, maxY int
+}
+
+func (v viewBox) width() int  { return v.maxX - v.minX + 1 }
+func (v viewBox) height() int { return v.maxY - v.minY + 1 }
 
 // bgMatcher checks whether an 8-bit RGB pixel differs from the background
 // color by more than tol on any channel.
@@ -130,15 +142,15 @@ func main() {
 		fatalf("detected %d views instead of 4 (try adjusting -tol or use -equal=true)", len(spans))
 	}
 
-	minY, maxY := detectVerticalBounds(img, bounds, spans, bg, *tol)
-	canvasW, canvasH, err := saveDetectedViews(img, spans, minY, maxY, bg, *pad, *square, targetDir, names)
+	boxes := detectViewBoxes(img, bounds, spans, bg, *tol)
+	canvasW, canvasH, err := saveDetectedViews(img, boxes, bg, *pad, *square, targetDir, names)
 	if err != nil {
 		fatalf("%v", err)
 	}
 
-	for i, s := range spans {
+	for i, v := range boxes {
 		outPath := filepath.Join(targetDir, names[i])
-		fmt.Printf("Saved %-20s (%dx%d, source x=%d..%d)\n", outPath, canvasW, canvasH, s.minX, s.maxX)
+		fmt.Printf("Saved %-20s (%dx%d, source x=%d..%d, y=%d..%d)\n", outPath, canvasW, canvasH, v.minX, v.maxX, v.minY, v.maxY)
 	}
 }
 
@@ -165,44 +177,57 @@ func inputStem(inPath string) string {
 
 func saveDetectedViews(
 	img image.Image,
-	spans []span,
-	minY, maxY int,
+	boxes []viewBox,
 	bg color.RGBA,
 	pad int,
 	square bool,
 	outDir string,
 	names []string,
 ) (int, int, error) {
-	objH := maxY - minY + 1
+	maxObjH := 0
+	for _, v := range boxes {
+		maxObjH = max(maxObjH, v.height())
+	}
 
+	// Uniformly scale views whose height differs from maxObjH so top and bottom
+	// edges align across all four orthographic angles without distorting aspect ratio.
+	targetDims := make([]image.Point, len(boxes))
 	maxObjW := 0
-	for _, s := range spans {
-		maxObjW = max(maxObjW, s.maxX-s.minX+1)
+	for i, v := range boxes {
+		w, h := v.width(), v.height()
+		if maxObjH-h > maxUnscaledHeightDiff && h > 0 {
+			w = max(1, int(math.Round(float64(w)*float64(maxObjH)/float64(h))))
+			h = maxObjH
+		}
+		targetDims[i] = image.Point{X: w, Y: h}
+		maxObjW = max(maxObjW, w)
 	}
 
 	canvasW := maxObjW + 2*pad
-	canvasH := objH + 2*pad
+	canvasH := maxObjH + 2*pad
 	if square {
 		side := max(canvasW, canvasH)
 		canvasW, canvasH = side, side
 	}
 
-	// Shared vertical offset preserves exact orthographic baseline & height alignment.
-	dstY := (canvasH - objH) / 2
+	// Shared baseline preserves exact top and floor alignment across all views.
+	baseTop := (canvasH - maxObjH) / 2
 	bgSrc := image.NewUniform(bg)
-	errs := make([]error, len(spans))
+	errs := make([]error, len(boxes))
 
 	var wg sync.WaitGroup
-	for i, s := range spans {
+	for i, v := range boxes {
 		wg.Go(func() {
-			segW := s.maxX - s.minX + 1
-			dstX := (canvasW - segW) / 2
+			dstW, dstH := targetDims[i].X, targetDims[i].Y
+			dstX := (canvasW - dstW) / 2
+			dstY := baseTop + (maxObjH - dstH)
 
 			canvas := image.NewRGBA(image.Rect(0, 0, canvasW, canvasH))
 			draw.Draw(canvas, canvas.Bounds(), bgSrc, image.Point{}, draw.Src)
 
-			dstRect := image.Rect(dstX, dstY, dstX+segW, dstY+objH)
-			draw.Draw(canvas, dstRect, img, image.Pt(s.minX, minY), draw.Src)
+			srcRect := image.Rect(v.minX, v.minY, v.maxX+1, v.maxY+1)
+			dstRect := image.Rect(dstX, dstY, dstX+dstW, dstY+dstH)
+			drawScaled(canvas, dstRect, img, srcRect)
 
 			outPath := filepath.Join(outDir, names[i])
 			if err := savePNG(outPath, canvas); err != nil {
@@ -218,6 +243,68 @@ func saveDetectedViews(
 		}
 	}
 	return canvasW, canvasH, nil
+}
+
+// drawScaled copies srcRect from src into dstRect on dst using bilinear
+// interpolation, preserving exact 1:1 pixels when dimensions already match.
+func drawScaled(dst *image.RGBA, dstRect image.Rectangle, src image.Image, srcRect image.Rectangle) {
+	srcW, srcH := srcRect.Dx(), srcRect.Dy()
+	dstW, dstH := dstRect.Dx(), dstRect.Dy()
+	if srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0 {
+		return
+	}
+	if srcW == dstW && srcH == dstH {
+		draw.Draw(dst, dstRect, src, srcRect.Min, draw.Src)
+		return
+	}
+
+	crop, ok := src.(*image.RGBA)
+	if ok {
+		crop = crop.SubImage(srcRect).(*image.RGBA)
+	} else {
+		crop = image.NewRGBA(image.Rect(0, 0, srcW, srcH))
+		draw.Draw(crop, crop.Bounds(), src, srcRect.Min, draw.Src)
+	}
+
+	type sample struct {
+		i0, i1 int
+		t      float64
+	}
+	xSamples := make([]sample, dstW)
+	xScale := float64(srcW) / float64(dstW)
+	for dx := range dstW {
+		sx := min(max((float64(dx)+0.5)*xScale-0.5, 0), float64(srcW-1))
+		x0 := int(sx)
+		xSamples[dx] = sample{i0: x0 * 4, i1: min(x0+1, srcW-1) * 4, t: sx - float64(x0)}
+	}
+
+	yScale := float64(srcH) / float64(dstH)
+	for dy := range dstH {
+		sy := min(max((float64(dy)+0.5)*yScale-0.5, 0), float64(srcH-1))
+		y0 := int(sy)
+		y1 := min(y0+1, srcH-1)
+		fy := sy - float64(y0)
+		invFy := 1 - fy
+
+		row0 := crop.Pix[y0*crop.Stride:]
+		row1 := crop.Pix[y1*crop.Stride:]
+		dstRow := dst.Pix[dst.PixOffset(dstRect.Min.X, dstRect.Min.Y+dy):]
+
+		for dx, xs := range xSamples {
+			invFx := 1 - xs.t
+			w00, w10 := invFx*invFy, xs.t*invFy
+			w01, w11 := invFx*fy, xs.t*fy
+
+			p00, p10 := row0[xs.i0:xs.i0+4], row0[xs.i1:xs.i1+4]
+			p01, p11 := row1[xs.i0:xs.i0+4], row1[xs.i1:xs.i1+4]
+			out := dstRow[dx*4 : dx*4+4]
+			for c := range 4 {
+				v := w00*float64(p00[c]) + w10*float64(p10[c]) +
+					w01*float64(p01[c]) + w11*float64(p11[c])
+				out[c] = uint8(v + 0.5)
+			}
+		}
+	}
 }
 
 func splitEqual(img image.Image, bounds image.Rectangle, outDir string, names []string) error {
@@ -381,46 +468,70 @@ func scanColumnCounts(rr *rowReader, y0, y1 int, fg bgMatcher, limit uint8, coun
 	}
 }
 
-func detectVerticalBounds(img image.Image, b image.Rectangle, spans []span, bg color.RGBA, tol int) (int, int) {
+func detectViewBoxes(img image.Image, b image.Rectangle, spans []span, bg color.RGBA, tol int) []viewBox {
+	boxes := make([]viewBox, len(spans))
+	for i, s := range spans {
+		boxes[i] = viewBox{minX: s.minX, maxX: s.maxX, minY: b.Max.Y, maxY: b.Min.Y - 1}
+	}
 	if b.Empty() || len(spans) == 0 {
-		return b.Min.Y, b.Max.Y - 1
+		for i := range boxes {
+			boxes[i].minY, boxes[i].maxY = b.Min.Y, b.Max.Y-1
+		}
+		return boxes
 	}
 
 	fg := newBGMatcher(bg, tol)
 	rr := newRowReader(img, b)
 
-	minY := b.Max.Y
-	for y := b.Min.Y; y < b.Max.Y; y++ {
-		if rowHasForeground(rr.row(y), b.Min.X, spans, fg) {
-			minY = y
-			break
+	// Top-down pass: find the top edge of each view independently.
+	remaining := len(boxes)
+	for y := b.Min.Y; y < b.Max.Y && remaining > 0; y++ {
+		row := rr.row(y)
+		for i := range boxes {
+			if boxes[i].minY < b.Max.Y {
+				continue
+			}
+			if spanHasForeground(row, b.Min.X, spans[i], fg) {
+				boxes[i].minY = y
+				remaining--
+			}
 		}
-	}
-	if minY == b.Max.Y {
-		return b.Min.Y, b.Max.Y - 1
 	}
 
-	maxY := minY
-	for y := b.Max.Y - 1; y > minY; y-- {
-		if rowHasForeground(rr.row(y), b.Min.X, spans, fg) {
-			maxY = y
-			break
+	// Bottom-up pass: find the bottom edge of each view independently.
+	remaining = 0
+	for i := range boxes {
+		if boxes[i].minY < b.Max.Y {
+			remaining++
+		} else {
+			boxes[i].minY, boxes[i].maxY = b.Min.Y, b.Max.Y-1
 		}
 	}
-	return minY, maxY
+	for y := b.Max.Y - 1; y >= b.Min.Y && remaining > 0; y-- {
+		row := rr.row(y)
+		for i := range boxes {
+			if boxes[i].maxY >= b.Min.Y || boxes[i].minY > y {
+				continue
+			}
+			if spanHasForeground(row, b.Min.X, spans[i], fg) {
+				boxes[i].maxY = y
+				remaining--
+			}
+		}
+	}
+
+	return boxes
 }
 
-func rowHasForeground(row []byte, minX int, spans []span, fg bgMatcher) bool {
+func spanHasForeground(row []byte, minX int, s span, fg bgMatcher) bool {
 	const minRowPixels = 2
 	fgCount := 0
-	for _, s := range spans {
-		seg := row[(s.minX-minX)*4 : (s.maxX-minX+1)*4]
-		for ; len(seg) >= 4; seg = seg[4:] {
-			if fg.isForeground(seg[0], seg[1], seg[2]) {
-				fgCount++
-				if fgCount >= minRowPixels {
-					return true
-				}
+	seg := row[(s.minX-minX)*4 : (s.maxX-minX+1)*4]
+	for ; len(seg) >= 4; seg = seg[4:] {
+		if fg.isForeground(seg[0], seg[1], seg[2]) {
+			fgCount++
+			if fgCount >= minRowPixels {
+				return true
 			}
 		}
 	}
