@@ -86,14 +86,20 @@ func (r *rowReader) row(y int) []byte {
 func main() {
 	inPath := flag.String("in", "", "Path to input 4-view image (PNG or JPEG)")
 	outDir := flag.String("out", "views", "Output directory for the 4 cropped PNGs")
-	tol := flag.Int("tol", 18, "Background color tolerance (0-255)")
-	pad := flag.Int("pad", 48, "Padding in pixels around the largest view")
-	square := flag.Bool("square", true, "Output identical square canvases (recommended for 3D tools)")
-	equal := flag.Bool("equal", false, "Fallback: split into 4 exact equal vertical quarters instead of auto-detecting")
+	tol := flag.Int("tol", 18, "Background color tolerance (0-255, used with -equal=false)")
+	pad := flag.Int("pad", 48, "Padding in pixels around the largest view (used with -equal=false)")
+	square := flag.Bool("square", true, "Output identical square canvases (used with -equal=false)")
+	equal := flag.Bool("equal", true, "Split into 4 exact equal vertical quarters (set -equal=false to auto-detect views)")
+
+	flag.Usage = func() {
+		out := flag.CommandLine.Output()
+		fmt.Fprintf(out, "Usage: %s -in <image> [options]\n\nOptions:\n", os.Args[0])
+		flag.PrintDefaults()
+	}
 	flag.Parse()
 
-	if *inPath == "" {
-		fmt.Fprintln(os.Stderr, "Usage: go run split2views.go -in turnaround.jpg [-out views] [-pad 48] [-tol 18] [-square=true]")
+	if len(os.Args) == 1 || *inPath == "" {
+		flag.Usage()
 		os.Exit(1)
 	}
 
@@ -120,7 +126,7 @@ func main() {
 	bg := sampleBackground(img, bounds)
 	spans := detectHorizontalSpans(img, bounds, bg, *tol)
 	if len(spans) != 4 {
-		fatalf("detected %d views instead of 4 (try adjusting -tol or use -equal)", len(spans))
+		fatalf("detected %d views instead of 4 (try adjusting -tol or use -equal=true)", len(spans))
 	}
 
 	minY, maxY := detectVerticalBounds(img, bounds, spans, bg, *tol)
