@@ -11,11 +11,16 @@ import (
 	"testing"
 )
 
+func repoPath(elems ...string) string {
+	return filepath.Join(append([]string{"..", ".."}, elems...)...)
+}
+
 func loadExampleImage(tb testing.TB) image.Image {
 	tb.Helper()
-	img, err := loadImage("example/target.jpeg")
+	path := repoPath("example", "target.jpeg")
+	img, err := loadImage(path)
 	if err != nil {
-		tb.Fatalf("loadImage(example/target.jpeg): %v", err)
+		tb.Fatalf("loadImage(%s): %v", path, err)
 	}
 	return img
 }
@@ -74,7 +79,7 @@ func TestExampleSquareFalseMatchesCommittedViews(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}
-		checkView(t, gotBytes, filepath.Join("testdata", "detected", name))
+		checkView(t, gotBytes, repoPath("testdata", "detected", name))
 	}
 }
 
@@ -225,7 +230,7 @@ func TestSplitEqualRGBAAndYCbCr(t *testing.T) {
 		if !bytes.Equal(a, b) {
 			t.Errorf("%s differs between YCbCr and RGBA splitEqual paths", name)
 		}
-		checkView(t, a, filepath.Join("views", name))
+		checkView(t, a, repoPath("views", name))
 	}
 }
 
@@ -245,9 +250,10 @@ func TestUniformImageFallback(t *testing.T) {
 }
 
 func BenchmarkLoadImage(b *testing.B) {
+	path := repoPath("example", "target.jpeg")
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := loadImage("example/target.jpeg"); err != nil {
+		if _, err := loadImage(path); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -316,12 +322,13 @@ func BenchmarkSave4ViewsSquare(b *testing.B) {
 }
 
 func BenchmarkEndToEndSquare(b *testing.B) {
+	path := repoPath("example", "target.jpeg")
 	outDir := b.TempDir()
 	names := []string{"1_front.png", "2_left.png", "3_back.png", "4_right.png"}
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
-		img, err := loadImage("example/target.jpeg")
+		img, err := loadImage(path)
 		if err != nil {
 			b.Fatal(err)
 		}
