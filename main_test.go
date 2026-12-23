@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"image"
 	"image/color"
 	"image/draw"
@@ -75,13 +74,18 @@ func TestExampleSquareFalseMatchesCommittedViews(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}
-		wantBytes, err := os.ReadFile(filepath.Join("views", name))
-		if err != nil {
-			t.Fatalf("read views/%s: %v", name, err)
-		}
-		if sha256.Sum256(gotBytes) != sha256.Sum256(wantBytes) {
-			t.Errorf("%s bytes differ from views/%s", name, name)
-		}
+		checkView(t, gotBytes, filepath.Join("testdata", "detected", name))
+	}
+}
+
+func checkView(t *testing.T, got []byte, path string) {
+	t.Helper()
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("generated PNG differs from %s", path)
 	}
 }
 
@@ -218,9 +222,10 @@ func TestSplitEqualRGBAAndYCbCr(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if sha256.Sum256(a) != sha256.Sum256(b) {
+		if !bytes.Equal(a, b) {
 			t.Errorf("%s differs between YCbCr and RGBA splitEqual paths", name)
 		}
+		checkView(t, a, filepath.Join("views", name))
 	}
 }
 
