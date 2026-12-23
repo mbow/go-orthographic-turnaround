@@ -1,0 +1,229 @@
+<div align="center">
+
+# Go Orthographic Turnaround (`split2views`)
+
+**Split a single 4-view orthographic turnaround sheet into four clean, ready-to-use PNG views in a fraction of a second.**
+
+[![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)](https://go.dev/)
+[![Dependencies](https://img.shields.io/badge/Dependencies-Zero%20(stdlib%20only)-2ea44f)](#engineering-highlights)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+</div>
+
+---
+
+## From Turnaround Sheet to 3D Asset
+
+If you work with concept art, game props, or AI-generated character sheets, you often end up with **one wide image** showing the **front, left, back, and right** views side by side. Multi-view 3D generators (like Tripo, Meshy, Rodin, or Hunyuan3D) and 3D modeling apps (like Blender) expect **four separate images** instead.
+
+`split2views` turns one turnaround sheet into four numbered PNG files automatically—no manual cropping in Photoshop or GIMP required.
+
+### 1. Input: One 4-View Sheet (`example/target.jpeg`)
+
+<p align="center">
+  <img src="example/target.jpeg" alt="4-view orthographic turnaround sheet of a steel shooting target showing front, left, back, and right views" width="100%" />
+</p>
+
+### 2. Output: Four Clean PNG Views (`views/`)
+
+| Front (`1_front.png`) | Left (`2_left.png`) | Back (`3_back.png`) | Right (`4_right.png`) |
+| :---: | :---: | :---: | :---: |
+| <img src="views/1_front.png" alt="Front view" width="200" /> | <img src="views/2_left.png" alt="Left view" width="200" /> | <img src="views/3_back.png" alt="Back view" width="200" /> | <img src="views/4_right.png" alt="Right view" width="200" /> |
+
+### 3. Result: Ready for 3D Reconstruction
+
+<p align="center">
+  <img src="views/Target-360-preview.gif" alt="360-degree rotating 3D model preview generated from the four split orthographic views" width="340" />
+  <br />
+  <em>360° 3D model generated using the four split views above.</em>
+</p>
+
+---
+
+## Quick Start (Beginner-Friendly)
+
+Never run a command-line tool like this before? Follow these three steps—it takes about two minutes.
+
+### Before you start
+
+You need **Go** installed on your computer.
+- Download and install it from **[go.dev/dl](https://go.dev/dl/)**.
+- To check that it's ready, open your terminal (Terminal on macOS/Linux, or PowerShell on Windows) and run:
+  ```bash
+  go version
+  ```
+
+### Step 1: Download the project
+
+```bash
+git clone https://github.com/mbow/go-orthographic-turnaround.git
+cd go-orthographic-turnaround
+```
+
+### Step 2: Build the tool
+
+**macOS / Linux:**
+```bash
+go build -o split2views .
+```
+
+**Windows (PowerShell):**
+```powershell
+go build -o split2views.exe .
+```
+
+> **Tip:** You can also skip building and run commands directly with `go run .` in place of `./split2views`.
+
+### Step 3: Split your first image
+
+Try it out on the sample image included in this repository:
+
+```bash
+./split2views -in example/target.jpeg
+```
+
+*(On Windows, use `.\split2views.exe -in example\target.jpeg`.)*
+
+You'll see:
+
+```text
+Saved 4 equal-width views to views/
+```
+
+Open the `views/` folder and you'll find your four split images:
+- `views/1_front.png`
+- `views/2_left.png`
+- `views/3_back.png`
+- `views/4_right.png`
+
+> **Need a quick reminder of the options?** Run `./split2views` with no arguments at any time to print the built-in help menu.
+
+---
+
+## Choosing a Split Mode
+
+`split2views` supports two ways to cut your turnaround sheet.
+
+### Mode 1: Equal Quarters *(Default)*
+
+Cuts the image into **4 exact vertical quarters** across the width. This is the default because it works on any background—even textured, gradient, or cluttered studio backdrops—as long as the four views are evenly spaced.
+
+```bash
+./split2views -in my_character.png -out my_views
+```
+
+### Mode 2: Smart Auto-Detect (`-equal=false`)
+
+Best when your 4 views are **unevenly spaced**, or when you want **matching square canvases with locked floor/height alignment** for 3D tools.
+
+Auto-detect samples the background color from the four corners, locates each of the 4 silhouettes, finds their shared top and bottom bounds so every angle lines up at the exact same height, centers each view horizontally, and adds clean background padding around it.
+
+**Auto-detect with square canvases (great for 3D tools):**
+```bash
+./split2views -in example/target.jpeg -equal=false
+```
+
+**Auto-detect with tight rectangular crops (no extra side padding):**
+```bash
+./split2views -in example/target.jpeg -equal=false -square=false
+```
+
+**Auto-detect with custom padding and color tolerance:**
+```bash
+./split2views -in example/target.jpeg -equal=false -pad 64 -tol 25 -out custom_views
+```
+
+---
+
+## All Options at a Glance
+
+Options (also called *flags*) go after the command name to customize how your image is split:
+
+| Option | Default | What it does |
+| :--- | :--- | :--- |
+| `-in` | *(required)* | Path to your input 4-view image (`.jpg`, `.jpeg`, or `.png`). |
+| `-out` | `views` | Folder where the 4 PNGs will be saved (created automatically if it doesn't exist). |
+| `-equal` | `true` | Split into 4 exact equal-width vertical strips. Set `-equal=false` to turn on smart auto-detection. |
+| `-square` | `true` | *(With `-equal=false`)* Place all 4 views onto identical square canvases. Set `-square=false` to keep a tight rectangle. |
+| `-pad` | `48` | *(With `-equal=false`)* Extra background margin in pixels around the largest detected view. |
+| `-tol` | `18` | *(With `-equal=false`)* Background color tolerance (`0`–`255`). Raise this if your background has JPEG compression artifacts or subtle shading. |
+
+Running `./split2views` on its own prints this full reference:
+
+```text
+Usage: ./split2views -in <image> [options]
+
+Options:
+  -equal
+    	Split into 4 exact equal vertical quarters (set -equal=false to auto-detect views) (default true)
+  -in string
+    	Path to input 4-view image (PNG or JPEG)
+  -out string
+    	Output directory for the 4 cropped PNGs (default "views")
+  -pad int
+    	Padding in pixels around the largest view (used with -equal=false) (default 48)
+  -square
+    	Output identical square canvases (used with -equal=false) (default true)
+  -tol int
+    	Background color tolerance (0-255, used with -equal=false) (default 18)
+```
+
+---
+
+## Troubleshooting & Tips
+
+- **Auto-detect says `detected 3 views instead of 4` (or `5 views`)**
+  - Your background likely has slight shading, shadows, or JPEG compression noise. Try raising `-tol` (for example `-tol 30` or `-tol 40`), or stick with the default equal-quarter mode (`-equal=true`).
+- **My output folder doesn't exist yet**
+  - No need to create it first—`split2views` creates whatever folder you pass to `-out` automatically.
+- **How do I know which image is which?**
+  - Views are always named left-to-right as `1_front.png`, `2_left.png`, `3_back.png`, and `4_right.png`.
+- **Supported file formats**
+  - Reads **JPEG** and **PNG** inputs and always writes lossless **PNG** outputs.
+
+---
+
+## Engineering Highlights
+
+Beyond being a practical day-to-day asset pipeline utility, this repository was built with clean, idiomatic Go and measured performance in mind:
+
+- **Zero external dependencies** — Built exclusively on the Go standard library (`image`, `image/draw`, `image/jpeg`, `image/png`, `slices`, `sync`).
+- **Allocation-conscious image scanning** — A streaming 1-row `rowReader` avoids both full-image RGBA copies and per-pixel `color.Color` interface boxing, cutting detection allocations from **~3.09M to 51** on the `3061×1312` sample JPEG.
+- **Data-parallel pipeline** — Horizontal span detection partitions rows across up to 8 workers with bounds-check-free inner loops, vertical cropping exits early from both the top and bottom edges, and all 4 output PNGs are rendered and encoded concurrently.
+- **Fast end-to-end execution** — Processes and writes four `1273×1273` PNG views from a `3061×1312` JPEG in **~113 ms** (a **~2.9×** speedup over the naive sequential implementation, with **16×** faster horizontal span detection).
+- **Verified correctness** — Includes unit tests covering multiple Go image formats (`RGBA`, `NRGBA`, `Paletted`, `YCbCr`, non-zero origins), exhaustive threshold equivalence checks, race detection, and golden-output verification.
+
+### Running Tests & Benchmarks
+
+```bash
+# Run all tests with the race detector
+go test -race -v ./...
+
+# Run benchmarks with memory allocation stats
+go test -run='^$' -bench=. -benchmem
+```
+
+---
+
+## Project Structure
+
+```text
+.
+├── main.go                       # CLI entry point, equal & auto-detect splitters
+├── main_test.go                  # Unit tests, golden checks, and benchmarks
+├── example/
+│   └── target.jpeg               # Sample 4-view orthographic turnaround sheet
+├── views/
+│   ├── 1_front.png               # Sample split output (Front)
+│   ├── 2_left.png                # Sample split output (Left)
+│   ├── 3_back.png                # Sample split output (Back)
+│   ├── 4_right.png               # Sample split output (Right)
+│   └── Target-360-preview.gif    # 360° 3D turntable built from the split views
+├── testdata/detected/            # Golden reference outputs for auto-detect tests
+├── go.mod
+└── LICENSE
+```
+
+## License
+
+Released under the [MIT License](LICENSE).
