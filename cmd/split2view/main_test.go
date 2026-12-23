@@ -66,11 +66,11 @@ func TestExampleSquareFalseMatchesCommittedViews(t *testing.T) {
 	if len(spans) != 4 {
 		t.Fatalf("detected %d spans, want 4", len(spans))
 	}
-	minY, maxY := detectVerticalBounds(img, bounds, spans, bg, 18)
+	boxes := detectViewBoxes(img, bounds, spans, bg, 18)
 
 	names := []string{"1_front.png", "2_left.png", "3_back.png", "4_right.png"}
 	outDir := t.TempDir()
-	if _, _, err := saveDetectedViews(img, spans, minY, maxY, bg, 48, false, outDir, names); err != nil {
+	if _, _, err := saveDetectedViews(img, boxes, bg, 48, false, outDir, names); err != nil {
 		t.Fatalf("saveDetectedViews: %v", err)
 	}
 
@@ -99,21 +99,21 @@ func TestExampleDetectionInvariants(t *testing.T) {
 	bounds := img.Bounds()
 	bg := sampleBackground(img, bounds)
 	spans := detectHorizontalSpans(img, bounds, bg, 18)
-	minY, maxY := detectVerticalBounds(img, bounds, spans, bg, 18)
+	boxes := detectViewBoxes(img, bounds, spans, bg, 18)
 
-	if len(spans) != 4 {
-		t.Fatalf("got %d spans (%v), want 4", len(spans), spans)
+	if len(boxes) != 4 {
+		t.Fatalf("got %d boxes (%v), want 4", len(boxes), boxes)
 	}
-	for i, s := range spans {
-		if s.minX < bounds.Min.X || s.maxX >= bounds.Max.X || s.minX > s.maxX {
-			t.Errorf("span[%d] = %+v out of bounds %v", i, s, bounds)
+	for i, v := range boxes {
+		if v.minX < bounds.Min.X || v.maxX >= bounds.Max.X || v.minX > v.maxX {
+			t.Errorf("box[%d] X = %d..%d out of bounds %v", i, v.minX, v.maxX, bounds)
 		}
-		if i > 0 && s.minX <= spans[i-1].maxX {
-			t.Errorf("span[%d] = %+v overlaps previous %+v", i, s, spans[i-1])
+		if i > 0 && v.minX <= boxes[i-1].maxX {
+			t.Errorf("box[%d] = %+v overlaps previous %+v", i, v, boxes[i-1])
 		}
-	}
-	if minY < bounds.Min.Y || maxY >= bounds.Max.Y || minY > maxY {
-		t.Errorf("vertical bounds (%d, %d) out of bounds %v", minY, maxY, bounds)
+		if v.minY < bounds.Min.Y || v.maxY >= bounds.Max.Y || v.minY > v.maxY {
+			t.Errorf("box[%d] Y = %d..%d out of bounds %v", i, v.minY, v.maxY, bounds)
+		}
 	}
 }
 
@@ -192,9 +192,11 @@ func TestSyntheticImageFormats(t *testing.T) {
 					t.Errorf("span[%d] = %+v, want %+v", i, spans[i], want)
 				}
 			}
-			minY, maxY := detectVerticalBounds(tc.img, b, spans, gotBG, 18)
-			if minY != 50+tc.dy || maxY != 180+tc.dy {
-				t.Errorf("vertical bounds = (%d, %d), want (%d, %d)", minY, maxY, 50+tc.dy, 180+tc.dy)
+			boxes := detectViewBoxes(tc.img, b, spans, gotBG, 18)
+			for i, v := range boxes {
+				if v.minY != 50+tc.dy || v.maxY != 180+tc.dy {
+					t.Errorf("box[%d] vertical bounds = (%d, %d), want (%d, %d)", i, v.minY, v.maxY, 50+tc.dy, 180+tc.dy)
+				}
 			}
 		})
 	}
@@ -230,7 +232,7 @@ func TestSplitEqualRGBAAndYCbCr(t *testing.T) {
 		if !bytes.Equal(a, b) {
 			t.Errorf("%s differs between YCbCr and RGBA splitEqual paths", name)
 		}
-		checkView(t, a, repoPath("views", name))
+		checkView(t, a, repoPath("views", "target-equal", "target-equal_"+name))
 	}
 }
 
@@ -243,9 +245,154 @@ func TestUniformImageFallback(t *testing.T) {
 	if spans := detectHorizontalSpans(img, rect, bg, 18); len(spans) != 0 {
 		t.Fatalf("expected 0 spans on uniform image, got %v", spans)
 	}
-	minY, maxY := detectVerticalBounds(img, rect, []span{{minX: 0, maxX: 99}}, bg, 18)
-	if minY != 0 || maxY != 79 {
-		t.Fatalf("expected fallback (0, 79), got (%d, %d)", minY, maxY)
+	boxes := detectViewBoxes(img, rect, []span{{minX: 0, maxX: 99}}, bg, 18)
+	if len(boxes) != 1 || boxes[0].minY != 0 || boxes[0].maxY != 79 {
+		t.Fatalf("expected fallback (0, 79), got %+v", boxes)
+	}
+}
+
+func TestTargetOffsetVerticalAlignment(t *testing.T) {
+	path := repoPath("example", "target-offset.png")
+	img, err := loadImage(path)
+	if err != nil {
+		t.Fatalf("loadImage(%s): %v", path, err)
+	}
+
+	bounds := img.Bounds()
+	bg := sampleBackground(img, bounds)
+	spans := detectHorizontalSpans(img, bounds, bg, 18)
+	if len(spans) != 4 {
+		t.Fatalf("detected %d spans, want 4", len(spans))
+	}
+	boxes := detectViewBoxes(img, bounds, spans, bg, 18)
+
+	const pad = 48
+	outDir := t.TempDir()
+	names := []string{"1_front.png", "2_left.png", "3_back.png", "4_right.png"}
+	canvasW, canvasH, err := saveDetectedViews(img, boxes, bg, pad, true, outDir, names)
+	if err != nil {
+		t.Fatalf("saveDetectedViews: %v", err)
+	}
+	if canvasW != canvasH {
+		t.Fatalf("expected square canvas, got %dx%d", canvasW, canvasH)
+	}
+
+	for _, name := range names {
+		outImg, err := loadImage(filepath.Join(outDir, name))
+		if err != nil {
+			t.Fatalf("load %s: %v", name, err)
+		}
+		ob := outImg.Bounds()
+		if ob.Dx() != canvasW || ob.Dy() != canvasH {
+			t.Fatalf("%s size = %dx%d, want %dx%d", name, ob.Dx(), ob.Dy(), canvasW, canvasH)
+		}
+		outSpans := detectHorizontalSpans(outImg, ob, bg, 18)
+		if len(outSpans) != 1 {
+			t.Fatalf("%s detected %d spans, want 1", name, len(outSpans))
+		}
+		outBoxes := detectViewBoxes(outImg, ob, outSpans, bg, 18)
+		v := outBoxes[0]
+
+		topPad := v.minY
+		botPad := ob.Dy() - 1 - v.maxY
+		leftPad := v.minX
+		rightPad := ob.Dx() - 1 - v.maxX
+
+		if topPad < pad-1 || topPad > pad+1 {
+			t.Errorf("%s topPad = %d, want %d±1", name, topPad, pad)
+		}
+		if botPad < pad-1 || botPad > pad+1 {
+			t.Errorf("%s botPad = %d, want %d±1", name, botPad, pad)
+		}
+		if diff := leftPad - rightPad; diff < -2 || diff > 2 {
+			t.Errorf("%s not horizontally centered: leftPad=%d rightPad=%d", name, leftPad, rightPad)
+		}
+	}
+}
+
+func TestSyntheticOffsetAndScaledViews(t *testing.T) {
+	// 4 views placed at different Y offsets and different heights.
+	rect := image.Rect(0, 0, 500, 300)
+	bg := color.RGBA{R: 140, G: 140, B: 140, A: 255}
+	fg := color.RGBA{R: 30, G: 30, B: 30, A: 255}
+
+	src := image.NewRGBA(rect)
+	draw.Draw(src, rect, &image.Uniform{C: bg}, image.Point{}, draw.Src)
+
+	rects := []image.Rectangle{
+		image.Rect(20, 60, 80, 220),    // 60x160
+		image.Rect(140, 20, 190, 170),  // 50x150 (shifted up & shorter)
+		image.Rect(260, 110, 320, 250), // 60x140 (shifted down & shorter)
+		image.Rect(380, 90, 420, 250),  // 40x160 (shifted down, full height)
+	}
+	for _, r := range rects {
+		draw.Draw(src, r, &image.Uniform{C: fg}, image.Point{}, draw.Src)
+	}
+
+	spans := detectHorizontalSpans(src, rect, bg, 18)
+	if len(spans) != 4 {
+		t.Fatalf("got %d spans, want 4", len(spans))
+	}
+	boxes := detectViewBoxes(src, rect, spans, bg, 18)
+
+	const pad = 20
+	outDir := t.TempDir()
+	names := []string{"1.png", "2.png", "3.png", "4.png"}
+	canvasW, canvasH, err := saveDetectedViews(src, boxes, bg, pad, true, outDir, names)
+	if err != nil {
+		t.Fatalf("saveDetectedViews: %v", err)
+	}
+	if canvasW != 200 || canvasH != 200 {
+		t.Fatalf("canvas = %dx%d, want 200x200", canvasW, canvasH)
+	}
+
+	for _, name := range names {
+		outImg, err := loadImage(filepath.Join(outDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ob := outImg.Bounds()
+		outSpans := detectHorizontalSpans(outImg, ob, bg, 18)
+		outBoxes := detectViewBoxes(outImg, ob, outSpans, bg, 18)
+		v := outBoxes[0]
+		if v.minY != pad || ob.Dy()-1-v.maxY != pad {
+			t.Errorf("%s vertical bounds = %d..%d (canvasH=%d), want %d..%d",
+				name, v.minY, v.maxY, ob.Dy(), pad, ob.Dy()-1-pad)
+		}
+	}
+}
+
+func TestDrawScaled(t *testing.T) {
+	// Non-zero origin RGBA and NRGBA sources with a uniform solid fill should stay solid after scaling.
+	srcRect := image.Rect(10, 20, 50, 100)
+	c := color.RGBA{R: 42, G: 128, B: 210, A: 255}
+
+	rgba := image.NewRGBA(srcRect)
+	draw.Draw(rgba, srcRect, &image.Uniform{C: c}, image.Point{}, draw.Src)
+
+	nrgba := image.NewNRGBA(srcRect)
+	draw.Draw(nrgba, srcRect, rgba, srcRect.Min, draw.Src)
+
+	for _, tc := range []struct {
+		name string
+		src  image.Image
+	}{
+		{"RGBA_nonzero_origin", rgba},
+		{"NRGBA_nonzero_origin", nrgba},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dst := image.NewRGBA(image.Rect(0, 0, 80, 140))
+			dstRect := image.Rect(10, 10, 60, 120)
+			drawScaled(dst, dstRect, tc.src, srcRect)
+
+			for y := dstRect.Min.Y; y < dstRect.Max.Y; y++ {
+				for x := dstRect.Min.X; x < dstRect.Max.X; x++ {
+					if got := dst.RGBAAt(x, y); got != c {
+						t.Fatalf("at (%d,%d) got %v, want %v", x, y, got, c)
+					}
+				}
+			}
+		})
 	}
 }
 
@@ -298,7 +445,7 @@ func BenchmarkDetectHorizontalSpans(b *testing.B) {
 	}
 }
 
-func BenchmarkDetectVerticalBounds(b *testing.B) {
+func BenchmarkDetectViewBoxes(b *testing.B) {
 	img := loadExampleImage(b)
 	bounds := img.Bounds()
 	bg := sampleBackground(img, bounds)
@@ -306,9 +453,9 @@ func BenchmarkDetectVerticalBounds(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
-		minY, maxY := detectVerticalBounds(img, bounds, spans, bg, 18)
-		if minY >= maxY {
-			b.Fatalf("bad bounds: %d..%d", minY, maxY)
+		boxes := detectViewBoxes(img, bounds, spans, bg, 18)
+		if len(boxes) != 4 || boxes[0].minY >= boxes[0].maxY {
+			b.Fatalf("bad boxes: %+v", boxes)
 		}
 	}
 }
@@ -321,8 +468,8 @@ func BenchmarkPipelineDetectOnly(b *testing.B) {
 	for b.Loop() {
 		bg := sampleBackground(img, bounds)
 		spans := detectHorizontalSpans(img, bounds, bg, 18)
-		minY, maxY := detectVerticalBounds(img, bounds, spans, bg, 18)
-		if len(spans) != 4 || minY >= maxY {
+		boxes := detectViewBoxes(img, bounds, spans, bg, 18)
+		if len(boxes) != 4 || boxes[0].minY >= boxes[0].maxY {
 			b.Fatal("unexpected detection")
 		}
 	}
@@ -333,14 +480,14 @@ func BenchmarkSave4ViewsSquare(b *testing.B) {
 	bounds := img.Bounds()
 	bg := sampleBackground(img, bounds)
 	spans := detectHorizontalSpans(img, bounds, bg, 18)
-	minY, maxY := detectVerticalBounds(img, bounds, spans, bg, 18)
+	boxes := detectViewBoxes(img, bounds, spans, bg, 18)
 	names := []string{"1_front.png", "2_left.png", "3_back.png", "4_right.png"}
 	outDir := b.TempDir()
 
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
-		if _, _, err := saveDetectedViews(img, spans, minY, maxY, bg, 48, true, outDir, names); err != nil {
+		if _, _, err := saveDetectedViews(img, boxes, bg, 48, true, outDir, names); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -360,8 +507,8 @@ func BenchmarkEndToEndSquare(b *testing.B) {
 		bounds := img.Bounds()
 		bg := sampleBackground(img, bounds)
 		spans := detectHorizontalSpans(img, bounds, bg, 18)
-		minY, maxY := detectVerticalBounds(img, bounds, spans, bg, 18)
-		if _, _, err := saveDetectedViews(img, spans, minY, maxY, bg, 48, true, outDir, names); err != nil {
+		boxes := detectViewBoxes(img, bounds, spans, bg, 18)
+		if _, _, err := saveDetectedViews(img, boxes, bg, 48, true, outDir, names); err != nil {
 			b.Fatal(err)
 		}
 	}
