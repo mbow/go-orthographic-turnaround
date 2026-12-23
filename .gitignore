@@ -8,6 +8,9 @@
 *.so
 *.dylib
 
+# binary
+split2view
+
 # Test binary, built with `go test -c`
 *.test
 
