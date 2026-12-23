@@ -1,6 +1,7 @@
 <div align="center">
 
-# Go Orthographic Turnaround (`split2view`)
+# split2view
+# Go Orthographic Turnaround
 
 **Split a single 4-view orthographic turnaround sheet into four clean, aligned PNG views in a fraction of a second—even when the source views are off-center, vertically shifted, or slightly mismatched in height.**
 
@@ -255,7 +256,7 @@ go test -run='^$' -bench=. -benchmem ./...
 │   └── target-square.jpeg        # Sample sheet for square auto-detect output
 ├── views/
 │   ├── target-equal/             # Sample equal-quarter outputs
-│   ├── target-offset/            # Sample auto-aligned outputs from target-offset.png
+│   ├── target-offset/            # Sample auto-aligned outputs
 │   ├── target-square/            # Sample square auto-detect outputs
 │   └── Target-360-preview.gif    # 360° 3D turntable built from the split views
 ├── testdata/detected/            # Golden reference outputs for auto-detect tests
