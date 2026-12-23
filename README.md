@@ -1,6 +1,6 @@
 <div align="center">
 
-# Go Orthographic Turnaround (`split2views`)
+# Go Orthographic Turnaround (`split2view`)
 
 **Split a single 4-view orthographic turnaround sheet into four clean, ready-to-use PNG views in a fraction of a second.**
 
@@ -16,7 +16,7 @@
 
 If you work with concept art, game props, or AI-generated character sheets, you often end up with **one wide image** showing the **front, left, back, and right** views side by side. Multi-view 3D generators (like Tripo, Meshy, Rodin, or Hunyuan3D) and 3D modeling apps (like Blender) expect **four separate images** instead.
 
-`split2views` turns one turnaround sheet into four numbered PNG files automatically—no manual cropping in Photoshop or GIMP required.
+`split2view` turns one turnaround sheet into four numbered PNG files automatically—no manual cropping in Photoshop or GIMP required.
 
 ### 1. Input: One 4-View Sheet (`example/target.jpeg`)
 
@@ -42,7 +42,7 @@ If you work with concept art, game props, or AI-generated character sheets, you 
 
 ## Quick Start (Beginner-Friendly)
 
-Never run a command-line tool like this before? Follow these three steps—it takes about two minutes.
+Never run a command-line tool like this before? You can install and run `split2view` in two steps—no need to download or build files manually.
 
 ### Before you start
 
@@ -53,36 +53,36 @@ You need **Go** installed on your computer.
   go version
   ```
 
-### Step 1: Download the project
+### Step 1: Install `split2view`
+
+Run one command from any terminal window:
 
 ```bash
-git clone https://github.com/mbow/go-orthographic-turnaround.git
-cd go-orthographic-turnaround
+go install github.com/mbow/go-orthographic-turnaround/cmd/split2view@latest
 ```
 
-### Step 2: Build the tool
+This downloads, compiles, and places the `split2view` command into your Go `bin` folder (`$(go env GOPATH)/bin`), making it available from any folder on your computer.
 
-**macOS / Linux:**
+> **Installing from a local clone instead?** Inside the repository folder, run `go install ./cmd/split2view` (or `go install ./...`).
+
+<details>
+<summary>Getting <code>command not found: split2view</code>? Click here to add Go's <code>bin</code> folder to your <code>PATH</code>.</summary>
+
+- **macOS / Linux (zsh or bash):** Add this line to your `~/.zshrc` or `~/.bashrc`, then open a new terminal:
+  ```bash
+  export PATH="$PATH:$(go env GOPATH)/bin"
+  ```
+- **Windows:** The official Go installer adds `%USERPROFILE%\go\bin` to your `PATH` automatically—just open a fresh PowerShell window.
+
+</details>
+
+### Step 2: Split an image
+
+Point `-in` at any 4-view JPEG or PNG turnaround sheet:
+
 ```bash
-go build -o split2views .
+split2view -in turnaround.jpg
 ```
-
-**Windows (PowerShell):**
-```powershell
-go build -o split2views.exe .
-```
-
-> **Tip:** You can also skip building and run commands directly with `go run .` in place of `./split2views`.
-
-### Step 3: Split your first image
-
-Try it out on the sample image included in this repository:
-
-```bash
-./split2views -in example/target.jpeg
-```
-
-*(On Windows, use `.\split2views.exe -in example\target.jpeg`.)*
 
 You'll see:
 
@@ -96,20 +96,21 @@ Open the `views/` folder and you'll find your four split images:
 - `views/3_back.png`
 - `views/4_right.png`
 
-> **Need a quick reminder of the options?** Run `./split2views` with no arguments at any time to print the built-in help menu.
+> **Want to test it on the sample image?** Clone the repo and run `split2view -in example/target.jpeg`.
+> **Need a quick reminder of the options?** Run `split2view` with no arguments at any time to print the built-in help menu.
 
 ---
 
 ## Choosing a Split Mode
 
-`split2views` supports two ways to cut your turnaround sheet.
+`split2view` supports two ways to cut your turnaround sheet.
 
 ### Mode 1: Equal Quarters *(Default)*
 
 Cuts the image into **4 exact vertical quarters** across the width. This is the default because it works on any background—even textured, gradient, or cluttered studio backdrops—as long as the four views are evenly spaced.
 
 ```bash
-./split2views -in my_character.png -out my_views
+split2view -in my_character.png -out my_views
 ```
 
 ### Mode 2: Smart Auto-Detect (`-equal=false`)
@@ -120,17 +121,17 @@ Auto-detect samples the background color from the four corners, locates each of 
 
 **Auto-detect with square canvases (great for 3D tools):**
 ```bash
-./split2views -in example/target.jpeg -equal=false
+split2view -in example/target.jpeg -equal=false
 ```
 
 **Auto-detect with tight rectangular crops (no extra side padding):**
 ```bash
-./split2views -in example/target.jpeg -equal=false -square=false
+split2view -in example/target.jpeg -equal=false -square=false
 ```
 
 **Auto-detect with custom padding and color tolerance:**
 ```bash
-./split2views -in example/target.jpeg -equal=false -pad 64 -tol 25 -out custom_views
+split2view -in example/target.jpeg -equal=false -pad 64 -tol 25 -out custom_views
 ```
 
 ---
@@ -148,10 +149,10 @@ Options (also called *flags*) go after the command name to customize how your im
 | `-pad` | `48` | *(With `-equal=false`)* Extra background margin in pixels around the largest detected view. |
 | `-tol` | `18` | *(With `-equal=false`)* Background color tolerance (`0`–`255`). Raise this if your background has JPEG compression artifacts or subtle shading. |
 
-Running `./split2views` on its own prints this full reference:
+Running `split2view` on its own prints this full reference:
 
 ```text
-Usage: ./split2views -in <image> [options]
+Usage: split2view -in <image> [options]
 
 Options:
   -equal
@@ -175,7 +176,7 @@ Options:
 - **Auto-detect says `detected 3 views instead of 4` (or `5 views`)**
   - Your background likely has slight shading, shadows, or JPEG compression noise. Try raising `-tol` (for example `-tol 30` or `-tol 40`), or stick with the default equal-quarter mode (`-equal=true`).
 - **My output folder doesn't exist yet**
-  - No need to create it first—`split2views` creates whatever folder you pass to `-out` automatically.
+  - No need to create it first—`split2view` creates whatever folder you pass to `-out` automatically.
 - **How do I know which image is which?**
   - Views are always named left-to-right as `1_front.png`, `2_left.png`, `3_back.png`, and `4_right.png`.
 - **Supported file formats**
@@ -200,7 +201,7 @@ Beyond being a practical day-to-day asset pipeline utility, this repository was 
 go test -race -v ./...
 
 # Run benchmarks with memory allocation stats
-go test -run='^$' -bench=. -benchmem
+go test -run='^$' -bench=. -benchmem ./...
 ```
 
 ---
@@ -209,8 +210,9 @@ go test -run='^$' -bench=. -benchmem
 
 ```text
 .
-├── main.go                       # CLI entry point, equal & auto-detect splitters
-├── main_test.go                  # Unit tests, golden checks, and benchmarks
+├── cmd/split2view/
+│   ├── main.go                   # CLI entry point, equal & auto-detect splitters
+│   └── main_test.go              # Unit tests, golden checks, and benchmarks
 ├── example/
 │   └── target.jpeg               # Sample 4-view orthographic turnaround sheet
 ├── views/
